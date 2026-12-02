@@ -36,12 +36,21 @@ export GOVERNO_DB="$state_dir/governo/governo.sqlite3"
     --max-connections=20 --table-open-cache=128 &
 mysql_pid=$!
 
+terminate() {
+    local pid="$1" account="$2"
+    if ! kill "$pid" 2>/dev/null; then
+        gosu "$account" /opt/venv/bin/python -c \
+            'import os, signal, sys; os.kill(int(sys.argv[1]), signal.SIGTERM)' \
+            "$pid" 2>/dev/null || true
+    fi
+}
+
 cleanup() {
     if [[ -n "${web_pid:-}" ]]; then
-        kill "$web_pid" 2>/dev/null || true
+        terminate "$web_pid" 10001:10001
         wait "$web_pid" 2>/dev/null || true
     fi
-    kill "$mysql_pid" 2>/dev/null || true
+    terminate "$mysql_pid" mysql
     wait "$mysql_pid" 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -49,7 +58,8 @@ trap 'exit 0' TERM INT
 
 echo "Aguardando o MySQL concluir a inicialização."
 for ((attempt=0; attempt<120; attempt++)); do
-    if ! kill -0 "$mysql_pid" 2>/dev/null; then
+    # Render pode limitar sinais entre usuários, mesmo para o processo inicial.
+    if [[ ! -d "/proc/$mysql_pid" ]]; then
         echo "O MySQL encerrou durante a inicialização." >&2
         exit 1
     fi
