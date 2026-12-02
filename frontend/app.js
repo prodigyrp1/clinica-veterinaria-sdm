@@ -259,6 +259,9 @@ async function navegar(pagina) {
       dados.regrasAcesso = await api("/regras-nascimento");
       return await acessos();
     }
+    if (pagina === "animais" || pagina === "clinica") {
+      dados.nascimento = await api("/regras-nascimento");
+    }
     const entidades = ["tutores", "animais", "especies", "racas"];
     const listas = await Promise.all(entidades.map((e) => api("/" + e)));
     entidades.forEach((e, i) => (dados[e] = listas[i]));
