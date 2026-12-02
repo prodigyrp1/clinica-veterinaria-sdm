@@ -2,7 +2,7 @@
 
 O serviço web executa a interface e a API da clínica na raiz. A API do governo
 simulado responde em `/governo/docs` e usa um banco SQLite próprio. O MySQL 8.4
-recebe conexões apenas do próprio contêiner. O esquema e os catálogos são
+recebe conexões pelo socket Unix local do contêiner. O esquema e os catálogos são
 preparados no início, junto com a conta fictícia `demo@example.test`.
 
 Configure `DEMO_PASSWORD` nas variáveis do serviço com pelo menos 12 caracteres.
