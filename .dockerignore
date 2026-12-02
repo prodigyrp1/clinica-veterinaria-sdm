@@ -1,0 +1,15 @@
+**
+!requirements.txt
+!api_clinica
+!api_clinica/**
+!api_governo
+!api_governo/**
+!frontend
+!frontend/**
+!scripts
+!scripts/**
+!database
+!database/banco1.sql
+!deploy
+!deploy/**
+**/__pycache__
