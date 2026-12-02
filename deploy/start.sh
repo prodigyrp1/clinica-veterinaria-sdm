@@ -48,7 +48,9 @@ trap cleanup EXIT
 trap 'exit 0' TERM INT
 
 for ((attempt=0; attempt<120; attempt++)); do
-    if mysqladmin --protocol=tcp -h "$DB_HOST" -P "$DB_PORT" --silent ping >/dev/null 2>&1; then
+    if MYSQL_PWD="$DB_PASSWORD" mysql --protocol=TCP --connect-timeout=2 \
+        -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$DB_NAME" \
+        -Nse "SELECT 1 FROM sessao LIMIT 0" >/dev/null 2>&1; then
         break
     fi
     if ! kill -0 "$mysql_pid" 2>/dev/null; then
