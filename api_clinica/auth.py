@@ -127,7 +127,11 @@ def reenviar_confirmacao(vet_id: int, vet=Depends(sessao), db=Depends(database))
     return Response(status_code=204)
 
 
-def cria_confirmacao(db, vet_id):
+def digest_acesso(codigo, finalidade=""):
+    return hashlib.sha256((finalidade + codigo).encode()).hexdigest()
+
+
+def cria_confirmacao(db, vet_id, finalidade=""):
     codigo = secrets.token_urlsafe(32)
     digest = digest_acesso(codigo, finalidade)
     write(db, "UPDATE veterinario SET confirmacao_hash = %s, confirmacao_expira_em = UTC_TIMESTAMP() + INTERVAL 1 HOUR WHERE id = %s",
