@@ -10,12 +10,15 @@ load_dotenv()
 
 
 def database() -> Iterator:
+    socket_path = os.getenv("DB_UNIX_SOCKET")
+    socket_options = {"unix_socket": socket_path} if socket_path else {}
     connection = mysql.connector.connect(
         host=os.getenv("DB_HOST", "127.0.0.1"),
         port=int(os.getenv("DB_PORT", "3306")),
         user=os.environ["DB_USER"],
         password=os.environ["DB_PASSWORD"],
         database=os.getenv("DB_NAME", "clinica_vet"),
+        **socket_options,
     )
     try:
         yield connection
