@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${DEMO_PASSWORD:?Defina DEMO_PASSWORD com pelo menos 12 caracteres}"
+if (( ${#DEMO_PASSWORD} < 12 )); then
+    echo "DEMO_PASSWORD precisa ter pelo menos 12 caracteres." >&2
+    exit 1
+fi
+
+new_secret() {
+    python -c 'import secrets; print(secrets.token_hex(32))'
+}
+
+export MYSQL_ROOT_HOST=localhost
+export MYSQL_ROOT_PASSWORD="${MYSQL_ROOT_PASSWORD:-$(new_secret)}"
+export MYSQL_DATABASE=clinica_vet MYSQL_USER=clinica_app
+export MYSQL_PASSWORD="${MYSQL_PASSWORD:-$(new_secret)}"
+export DB_NAME="$MYSQL_DATABASE" DB_USER="$MYSQL_USER" DB_PASSWORD="$MYSQL_PASSWORD"
+export DB_HOST=127.0.0.1 DB_PORT=3306
+export PORT="${PORT:-10000}"
+export JWT_SECRET="${JWT_SECRET:-$(new_secret)}"
+export GOVERNO_API_KEY="${GOVERNO_API_KEY:-$(new_secret)}"
+export GOVERNO_URL="http://127.0.0.1:$PORT/governo"
+export CLINICA_PUBLIC_URL="${CLINICA_PUBLIC_URL:-${RENDER_EXTERNAL_URL:-http://127.0.0.1:$PORT}}"
+
+state_dir="${CLINICA_STATE_DIR:-/var/lib/clinica}"
+mkdir -p "$state_dir/mysql" "$state_dir/governo"
+chown 10001:10001 "$state_dir/governo"
+chmod 700 "$state_dir/governo"
+export GOVERNO_DB="$state_dir/governo/governo.sqlite3"
+
+/usr/local/bin/docker-entrypoint.sh mysqld \
+    --datadir="$state_dir/mysql" --bind-address=127.0.0.1 \
+    --mysqlx=0 --skip-log-bin --performance-schema=OFF \
+    --innodb-buffer-pool-size=32M --innodb-redo-log-capacity=64M \
+    --max-connections=20 --table-open-cache=128 &
+mysql_pid=$!
+
+cleanup() {
+    if [[ -n "${web_pid:-}" ]]; then
+        kill "$web_pid" 2>/dev/null || true
+        wait "$web_pid" 2>/dev/null || true
+    fi
+    kill "$mysql_pid" 2>/dev/null || true
+    wait "$mysql_pid" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 0' TERM INT
+
+for ((attempt=0; attempt<120; attempt++)); do
+    if mysqladmin --protocol=tcp -h "$DB_HOST" -P "$DB_PORT" --silent ping >/dev/null 2>&1; then
+        break
+    fi
+    if ! kill -0 "$mysql_pid" 2>/dev/null; then
+        echo "O MySQL encerrou durante a inicialização." >&2
+        exit 1
+    fi
+    sleep 1
+done
+if (( attempt == 120 )); then
+    echo "O MySQL não ficou disponível em 120 segundos." >&2
+    exit 1
+fi
+
+gosu 10001:10001 /opt/venv/bin/python -m scripts.demo
+gosu 10001:10001 /opt/venv/bin/python -m uvicorn deploy.web:app \
+    --host 0.0.0.0 --port "$PORT" --limit-concurrency 16 &
+web_pid=$!
+wait -n "$mysql_pid" "$web_pid"
